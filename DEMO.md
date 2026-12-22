@@ -8,24 +8,24 @@ This is the single document for the customer-stack demo. Add every later enhance
 | **Branch** | `main` |
 | **What this app is** | A tiny stand-in for a customer's Procurement, ERP, and Bank. |
 | **What this app is not** | SeekBytes WebUI. Skill Factory. A production database. The public `seekbytes.com` site. |
-| **First host** | Persimon, own process, port `8095`. |
+| **First host** | Persimon, own process, port `8095`. Live. |
 | **Later host** | DigitalOcean droplet, `demo-systems.seekbytes.com`, own nginx vhost. Not yet. |
 | **Date** | 22 December 2026 |
 
 ## 1. Why this exists
 
-Agent verification on `https://seekbytes.com/admin/proofs` is hard to show while the three systems are an in-process mock. This app is the customer stack a person can open, type values into, and drift.
+Agent verification reads this customer stack. Tab 1 is this demo. Tab 2 is Proofs and agent verification on `https://seekbytes.com/admin/proofs`.
 
-SeekBytes stays outside that stack. Tab 1 is this demo. Tab 2 is Proofs and agent verification.
+SeekBytes stays outside that stack. The browser never calls port `8095` with a domain token. Skill Factory on Persimon GETs `http://127.0.0.1:8095/api/procurement`, `/api/erp`, and `/api/bank`.
 
 A partner who needs the Persimon page can join Tailscale for the walk, then be removed.
 
 ## 2. Isolation rules
 
 - Own process. Own port `8095`.
-- Do not stop, restart, or reconfigure Skill Factory on port `8090`.
+- Do not stop, restart, or reconfigure Skill Factory on port `8090` to start this app.
 - Do not open `skill_factory`, `iHUB_Modern`, or SalesConnect Postgres.
-- No SeekBytes login, domain token, or HMAC header.
+- No SeekBytes login, domain token, or HMAC header on this app.
 - State is in memory. Restart or **Reset** returns the starting values.
 - Do not deploy this onto the DigitalOcean droplet until the Persimon path is trusted.
 
@@ -41,7 +41,10 @@ A partner who needs the Persimon page can join Tailscale for the walk, then be r
 | `GET /health` | Built |
 | `GET /api/procurement` `GET /api/erp` `GET /api/bank` | Built |
 | Starting values | `HOTEL-ALNOOR`, amount `2500`, destination `ACCT-HOTEL`, PO `PO-DEMO-1` |
-| SeekBytes engine GETs these URLs | Not yet. Proofs still uses `http://sandbox.local/`. |
+| Persimon process on `8095` | Built. Health `ok` on `127.0.0.1` and Tailscale `100.90.79.72`. |
+| Skill Factory GETs these URLs | Code written. Live Persimon Skill Factory still needs this engine deploy. |
+| Proofs page verifies this demo | Code written. Live `seekbytes.com` still needs the WebUI deploy. The sealed sandbox runner is off the website allowlist. |
+| Client PDF filled from that packet | Code written with the Proofs change. Live site still needs the WebUI deploy. |
 | Public HTTPS subdomain | Not yet. |
 
 ## 4. JSON contract
@@ -86,9 +89,11 @@ This app uses the Python standard library only. No `pip`, no `uv`, no database.
 3. Confirm port `8095` is free.
 4. Start with `powershell -ExecutionPolicy Bypass -File .\start-persimon.ps1` from that folder, in its own PowerShell window.
 5. On Persimon, `GET http://127.0.0.1:8095/health` must return `{"status":"ok","service":"demo-systems"}`.
-6. Open `http://127.0.0.1:8095/` on Persimon. From another Tailscale machine, use the Persimon Tailscale address and port `8095`.
+6. Open `http://127.0.0.1:8095/` on Persimon. From another Tailscale machine, use `http://100.90.79.72:8095/`.
 
 Stop: close that PowerShell window, or stop the Python process that is listening on `8095`. Do not stop the process on `8090`.
+
+Skill Factory reads this app at `DEMO_SYSTEMS_BASE_URL`, default `http://127.0.0.1:8095/`. That value lives on the Skill Factory process, not in the browser.
 
 ## 6. Walk after start
 
@@ -96,14 +101,14 @@ Stop: close that PowerShell window, or stop the Python process that is listening
 2. Click **Simulate Bank Drift (2750)**. Bank shows `2750`. Procurement and ERP still show `2500`. The Bank line turns red.
 3. Click **Flip supplier to Restricted**. Procurement and ERP show `restricted`.
 4. Click **Reset**. Values return to `HOTEL-ALNOOR` / `2500` / `active`.
+5. After Skill Factory and WebUI carry this change: open Proofs, click **Verify customer systems**. Agree is `VERIFIED`. Drift or Restricted is `DIVERGENCE_DETECTED`. Download PDF is the client report.
 
 ## 7. Later work (add rows here)
 
 | Item | Standing |
 | --- | --- |
-| Skill Factory allowlists this host and GETs the three JSON routes | Pending |
-| Proofs page runs reconcile against this demo | Pending |
-| Client PDF filled from that live packet | Pending |
+| Deploy Skill Factory so Persimon `8090` GETs this demo | Pending founder Deploy go |
+| Deploy WebUI so live Proofs has **Verify customer systems** and no sandbox runner | Pending founder Deploy go |
 | DigitalOcean `demo-systems.seekbytes.com` | Later, after Persimon is trusted |
 
 ## 8. Change log
@@ -111,3 +116,4 @@ Stop: close that PowerShell window, or stop the Python process that is listening
 | Date | Change |
 | --- | --- |
 | 22 December 2026 | First app: UI, three JSON systems, drift, restrict, reset. Living document opened. |
+| 22 December 2026 | Persimon `8095` confirmed live. Agent verification pointed at this app. Proofs sandbox runner marked for website cleanup. |
