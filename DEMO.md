@@ -1,6 +1,6 @@
 # Demo systems — living record
 
-This is the single document for the customer-stack demo. Add every later enhancement here. The deployment engineer uses this file plus `README.md`.
+This is the single document for the customer-stack demo. Add every later enhancement here. The deployment engineer uses this file plus `README.md`. Engineers who need the Proofs walk also take Document `22` in Our-bot-workers: `application/factory/22_Agent_Verification_Demo_and_Live_Test_Workbook.md`.
 
 | | |
 | --- | --- |
@@ -41,10 +41,10 @@ A partner who needs the Persimon page can join Tailscale for the walk, then be r
 | `GET /health` | Built |
 | `GET /api/procurement` `GET /api/erp` `GET /api/bank` | Built |
 | Starting values | `HOTEL-ALNOOR`, amount `2500`, destination `ACCT-HOTEL`, PO `PO-DEMO-1` |
-| Persimon process on `8095` | Built. Health `ok` on `127.0.0.1` and Tailscale `100.90.79.72`. |
-| Skill Factory GETs these URLs | Code written. Live Persimon Skill Factory still needs this engine deploy. |
-| Proofs page verifies this demo | Code written. Live `seekbytes.com` still needs the WebUI deploy. The sealed sandbox runner is off the website allowlist. |
-| Client PDF filled from that packet | Code written with the Proofs change. Live site still needs the WebUI deploy. |
+| Persimon process on `8095` | Built. Health `ok` on `127.0.0.1` and Tailscale `100.90.79.72`. Walked 22 December 2026: agree, drift, Restricted, Reset. |
+| Skill Factory GETs these URLs | Live on Persimon version `56`, commit `c65e599`. `POST /api/evidence/customer-systems`. Unsigned call `401`. |
+| Proofs page verifies this demo | Live bundle has **Verify customer systems**. Signed-in click not recorded yet. |
+| Client PDF filled from that packet | Live bundle still has **Download PDF**. Fill from a customer-systems packet waits on the signed-in walk. |
 | Public HTTPS subdomain | Not yet. |
 
 ## 4. JSON contract
@@ -101,14 +101,15 @@ Skill Factory reads this app at `DEMO_SYSTEMS_BASE_URL`, default `http://127.0.0
 2. Click **Simulate Bank Drift (2750)**. Bank shows `2750`. Procurement and ERP still show `2500`. The Bank line turns red.
 3. Click **Flip supplier to Restricted**. Procurement and ERP show `restricted`.
 4. Click **Reset**. Values return to `HOTEL-ALNOOR` / `2500` / `active`.
-5. After Skill Factory and WebUI carry this change: open Proofs, click **Verify customer systems**. Agree is `VERIFIED`. Drift or Restricted is `DIVERGENCE_DETECTED`. Download PDF is the client report.
+5. Sign in on Proofs, click **Verify customer systems**. Agree is `VERIFIED`. Drift or Restricted is `DIVERGENCE_DETECTED`. Download PDF is the client report.
+
+The full engineer workbook is Document 22 in Our-bot-workers.
 
 ## 7. Later work (add rows here)
 
 | Item | Standing |
 | --- | --- |
-| Deploy Skill Factory so Persimon `8090` GETs this demo | Pending founder Deploy go |
-| Deploy WebUI so live Proofs has **Verify customer systems** and no sandbox runner | Pending founder Deploy go |
+| Signed-in Proofs walk of **Verify customer systems** against this live stack | Pending. Login required. No password in the 22 December request. |
 | DigitalOcean `demo-systems.seekbytes.com` | Later, after Persimon is trusted |
 
 ## 8. Change log
@@ -117,3 +118,4 @@ Skill Factory reads this app at `DEMO_SYSTEMS_BASE_URL`, default `http://127.0.0
 | --- | --- |
 | 22 December 2026 | First app: UI, three JSON systems, drift, restrict, reset. Living document opened. |
 | 22 December 2026 | Persimon `8095` confirmed live. Agent verification pointed at this app. Proofs sandbox runner marked for website cleanup. |
+| 22 December 2026 | Skill Factory `56` and the live Proofs bundle now carry the customer-systems path. Engineer workbook is Document 22. |
