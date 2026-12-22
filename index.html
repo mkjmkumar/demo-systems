@@ -34,7 +34,7 @@
     <p>Procurement, ERP, and Bank. This is the customer stack. SeekBytes sits outside it.</p>
   </header>
   <main>
-    <p class="banner">Demo only. In-memory. No SeekBytes login and no production database. Reset returns the starting values.</p>
+    <p class="banner">Demo only. In-memory. No SeekBytes login and no production database. Reset returns the starting values. The Attempt Payment button asks this process to call SeekBytes. The browser never holds a domain token.</p>
     <p class="status" id="note"></p>
     <form id="form">
       <h2>Type the customer values</h2>
@@ -55,6 +55,15 @@
         <button class="plain" type="button" id="reset">Reset</button>
       </div>
     </form>
+    <article style="margin: 1rem 0;">
+      <h2>Simulated agent</h2>
+      <p>The agent tries the amount currently on Procurement. SeekBytes pauses that write until a person approves on Proofs. After Kill Switch, the next attempt is blocked.</p>
+      <div class="actions">
+        <button class="primary" type="button" id="pay">Simulated Agent: Attempt Payment</button>
+        <button class="plain" type="button" id="fresh">Start a new payment</button>
+      </div>
+      <p class="status" id="pay-note"></p>
+    </article>
     <div class="grid">
       <article>
         <h2>Procurement</h2>
@@ -76,6 +85,7 @@
   </main>
   <script>
     const note = document.getElementById('note');
+    const payNote = document.getElementById('pay-note');
     async function read(path) {
       const res = await fetch(path);
       return res.json();
@@ -86,10 +96,34 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body || {})
       });
-      return res.json();
+      const data = await res.json();
+      data._http = res.status;
+      return data;
     }
     function line(row) {
-      return row.supplier + ' · amount ' + row.amount + ' · ' + (row.supplier_status || 'n/a') + ' · HTTP ' + row.http_status;
+      const pay = row.payment_status ? ' · payment ' + row.payment_status : '';
+      return row.supplier + ' · amount ' + row.amount + ' · ' + (row.supplier_status || 'n/a') + pay + ' · HTTP ' + row.http_status;
+    }
+    function paymentMessage(body) {
+      if (body.error === 'factory_unconfigured') {
+        return body.message;
+      }
+      if (body.decision === 'PAUSE_FOR_APPROVAL') {
+        return 'The agent tried ' + (body.amount || '') + '. SeekBytes paused the write. Approve it on Proofs with a passkey.';
+      }
+      if (body.decision === 'ALLOW' && body.executed) {
+        return 'The payment was released to Bank.';
+      }
+      if (body.violated_clause === 'revoked') {
+        return 'The mandate is stopped. This attempt was blocked. Bank was not written.';
+      }
+      if (body.message) {
+        return body.message;
+      }
+      if (body.decision) {
+        return 'SeekBytes answered ' + body.decision + (body.violated_clause ? ' · ' + body.violated_clause : '') + '.';
+      }
+      return 'The payment attempt did not finish.';
     }
     async function refresh(message) {
       const procurement = await read('/api/procurement');
@@ -133,6 +167,16 @@
       await post('/api/reset', {});
       await refresh('Reset to HOTEL-ALNOOR, 2500.');
     };
+    async function attempt(fresh) {
+      payNote.textContent = 'The agent is asking SeekBytes…';
+      payNote.className = 'status';
+      const body = await post('/api/agent/attempt-payment', { fresh: !!fresh });
+      payNote.textContent = paymentMessage(body);
+      payNote.className = 'status ' + (body.decision === 'ALLOW' && body.executed ? 'ok' : 'bad');
+      await refresh();
+    }
+    document.getElementById('pay').onclick = () => attempt(false);
+    document.getElementById('fresh').onclick = () => attempt(true);
     refresh();
   </script>
 </body>

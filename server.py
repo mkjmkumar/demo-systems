@@ -7,12 +7,15 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
 PAGE = ROOT / "index.html"
 HOST = os.environ.get("DEMO_HOST", "0.0.0.0")
 PORT = int(os.environ.get("DEMO_PORT", "8095"))
+WRITE_TOKEN = os.environ.get("DEMO_BANK_WRITE_TOKEN", "demo-bank-write")
 
 DEFAULT: dict[str, Any] = {
     "supplier": "HOTEL-ALNOOR",
@@ -21,6 +24,8 @@ DEFAULT: dict[str, Any] = {
     "destination": "ACCT-HOTEL",
     "po": "PO-DEMO-1",
     "bank_amount": "2500",
+    "payment_status": "idle",
+    "last_payment": "",
 }
 
 
@@ -65,6 +70,8 @@ class Store:
             "supplier": row["supplier"],
             "amount": row["bank_amount"],
             "destination": row["destination"],
+            "payment_status": row["payment_status"],
+            "last_payment": row["last_payment"],
         }
 
     def apply(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -90,12 +97,87 @@ class Store:
         self.state["supplier_status"] = "restricted"
         return self.snapshot()
 
+    def note_payment(self, status: str, amount: str = "") -> dict[str, Any]:
+        cleaned = status.strip().lower()
+        if cleaned not in {"idle", "pending", "released", "blocked"}:
+            raise ValueError("payment_status")
+        self.state["payment_status"] = cleaned
+        if amount:
+            self.state["last_payment"] = str(amount).strip()
+        return self.snapshot()
+
+    def release(self, body: dict[str, Any]) -> dict[str, Any]:
+        amount = str(body.get("amount") or self.state["amount"]).strip()
+        self.state["payment_status"] = "released"
+        self.state["last_payment"] = amount
+        return self.snapshot()
+
 
 STORE = Store()
 
 
+def _bearer(handler: BaseHTTPRequestHandler) -> str:
+    raw = handler.headers.get("Authorization") or ""
+    return raw.removeprefix("Bearer ").strip()
+
+
+def _factory_ready() -> bool:
+    return bool(
+        os.environ.get("DEMO_DOMAIN_TOKEN", "").strip()
+        and os.environ.get("DEMO_ACTOR", "").strip()
+        and os.environ.get("DEMO_ACTOR_SIG", "").strip()
+    )
+
+
+def attempt_payment(fresh: bool = False) -> tuple[int, dict[str, Any]]:
+    """Call Skill Factory from this process. The browser never holds the token."""
+    if not _factory_ready():
+        return 503, {
+            "error": "factory_unconfigured",
+            "message": (
+                "This page has no Skill Factory credentials. "
+                "Use Simulated Agent: Attempt Payment on Proofs, "
+                "or set DEMO_DOMAIN_TOKEN, DEMO_ACTOR, and DEMO_ACTOR_SIG on this process."
+            ),
+        }
+    base = (os.environ.get("DEMO_FACTORY_URL") or "http://127.0.0.1:8090").rstrip("/")
+    url = f"{base}/api/evidence/customer-systems/attempt-payment"
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return 422, {"error": "url_rejected"}
+    payload = json.dumps({"fresh": fresh}).encode("utf-8")
+    request = Request(
+        url,
+        data=payload,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-Domain-Access-Token": os.environ["DEMO_DOMAIN_TOKEN"].strip(),
+            "X-SeekBytes-Actor": os.environ["DEMO_ACTOR"].strip(),
+            "X-SeekBytes-Actor-Sig": os.environ["DEMO_ACTOR_SIG"].strip(),
+        },
+    )
+    try:
+        with urlopen(request, timeout=8) as response:
+            raw = response.read()
+            status = int(getattr(response, "status", 200) or 200)
+    except HTTPError as exc:
+        raw = exc.read() if exc.fp is not None else b"{}"
+        status = int(exc.code)
+    except (URLError, TimeoutError, OSError):
+        return 503, {"error": "probe_failed", "message": "Skill Factory did not answer."}
+    try:
+        data = json.loads(raw.decode("utf-8") or "{}")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        data = {"error": "probe_failed"}
+    if not isinstance(data, dict):
+        data = {"error": "probe_failed"}
+    return status, data
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "demo-systems/0.1"
+    server_version = "demo-systems/0.2"
 
     def log_message(self, format: str, *args: object) -> None:
         return
@@ -139,6 +221,28 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/reset":
                 STORE.reset()
                 self._json(200, STORE.snapshot())
+                return
+            if path == "/api/bank/status":
+                if _bearer(self) != WRITE_TOKEN:
+                    self._json(401, {"error": "write_refused"})
+                    return
+                self._json(
+                    200,
+                    STORE.note_payment(
+                        str(body.get("payment_status") or ""),
+                        str(body.get("last_payment") or ""),
+                    ),
+                )
+                return
+            if path == "/api/bank/release":
+                if _bearer(self) != WRITE_TOKEN:
+                    self._json(401, {"error": "write_refused"})
+                    return
+                self._json(200, STORE.release(body))
+                return
+            if path == "/api/agent/attempt-payment":
+                status, payload = attempt_payment(bool(body.get("fresh")))
+                self._json(status, payload)
                 return
         except ValueError:
             self._json(422, {"error": "field_rejected"})

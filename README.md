@@ -43,6 +43,8 @@ Open `http://127.0.0.1:8095/` on Persimon.
 
 Do not restart Skill Factory to start this app.
 
+The **Simulated Agent: Attempt Payment** button on this page calls Skill Factory from this process. Set `DEMO_DOMAIN_TOKEN`, `DEMO_ACTOR`, and `DEMO_ACTOR_SIG` only in that process environment. Do not put those values in the HTML. If they are empty, use the same button on Proofs after sign-in.
+
 ## Run on this Mac
 
 ```bash
