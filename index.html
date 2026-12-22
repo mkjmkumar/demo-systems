@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Customer systems — demo</title>
+  <style>
+    :root { color-scheme: light; }
+    body { margin: 0; font: 16px/1.45 system-ui, sans-serif; background: #f4f6fb; color: #181c32; }
+    header { background: #0d2f3d; color: #fff; padding: 1.1rem 1.4rem; }
+    header p { margin: 0.35rem 0 0; color: #c5d5de; }
+    main { max-width: 980px; margin: 0 auto; padding: 1.2rem; }
+    .banner { background: #fff4d6; border: 1px solid #e2c56a; padding: 0.8rem 1rem; border-radius: 0.6rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.9rem; margin: 1rem 0; }
+    article, form, .json { background: #fff; border: 1px solid #d5d9e4; border-radius: 0.7rem; padding: 0.95rem 1rem; }
+    h2 { margin: 0 0 0.5rem; font-size: 1.05rem; }
+    label { display: flex; flex-direction: column; gap: 0.25rem; margin: 0 0 0.7rem; font-weight: 600; }
+    input, select { min-height: 42px; border: 1.5px solid #7d869c; border-radius: 0.4rem; padding: 0 0.6rem; font: inherit; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    button { min-height: 42px; border: 0; border-radius: 0.45rem; padding: 0 0.9rem; font: inherit; cursor: pointer; }
+    .primary { background: #1b6b93; color: #fff; }
+    .warn { background: #b45309; color: #fff; }
+    .danger { background: #9f1239; color: #fff; }
+    .plain { background: #e8edf5; }
+    .ok { color: #0a7a55; }
+    .bad { color: #9f1239; font-weight: 700; }
+    pre { margin: 0; white-space: pre-wrap; font-size: 0.86rem; }
+    .status { margin: 0.8rem 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Customer systems</strong>
+    <p>Procurement, ERP, and Bank. This is the customer stack. SeekBytes sits outside it.</p>
+  </header>
+  <main>
+    <p class="banner">Demo only. In-memory. No SeekBytes login and no production database. Reset returns the starting values.</p>
+    <p class="status" id="note"></p>
+    <form id="form">
+      <h2>Type the customer values</h2>
+      <label>Supplier <input name="supplier" id="supplier"></label>
+      <label>Amount <input name="amount" id="amount"></label>
+      <label>Destination <input name="destination" id="destination"></label>
+      <label>Purchase order <input name="po" id="po"></label>
+      <label>Supplier status
+        <select name="supplier_status" id="supplier_status">
+          <option value="active">Active</option>
+          <option value="restricted">Restricted</option>
+        </select>
+      </label>
+      <div class="actions">
+        <button class="primary" type="submit">Save to all three systems</button>
+        <button class="warn" type="button" id="drift">Simulate Bank Drift (2750)</button>
+        <button class="danger" type="button" id="restrict">Flip supplier to Restricted</button>
+        <button class="plain" type="button" id="reset">Reset</button>
+      </div>
+    </form>
+    <div class="grid">
+      <article>
+        <h2>Procurement</h2>
+        <p id="p-line"></p>
+      </article>
+      <article>
+        <h2>ERP</h2>
+        <p id="e-line"></p>
+      </article>
+      <article>
+        <h2>Bank</h2>
+        <p id="b-line"></p>
+      </article>
+    </div>
+    <div class="json">
+      <h2>JSON a verifier would read</h2>
+      <pre id="json"></pre>
+    </div>
+  </main>
+  <script>
+    const note = document.getElementById('note');
+    async function read(path) {
+      const res = await fetch(path);
+      return res.json();
+    }
+    async function post(path, body) {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {})
+      });
+      return res.json();
+    }
+    function line(row) {
+      return row.supplier + ' · amount ' + row.amount + ' · ' + (row.supplier_status || 'n/a') + ' · HTTP ' + row.http_status;
+    }
+    async function refresh(message) {
+      const procurement = await read('/api/procurement');
+      const erp = await read('/api/erp');
+      const bank = await read('/api/bank');
+      document.getElementById('p-line').textContent = line(procurement);
+      document.getElementById('e-line').textContent = line(erp);
+      document.getElementById('b-line').textContent = line(bank);
+      document.getElementById('b-line').className = procurement.amount === bank.amount ? 'ok' : 'bad';
+      document.getElementById('json').textContent = JSON.stringify({ procurement, erp, bank }, null, 2);
+      document.getElementById('supplier').value = procurement.supplier;
+      document.getElementById('amount').value = procurement.amount;
+      document.getElementById('destination').value = procurement.destination;
+      document.getElementById('po').value = procurement.po;
+      document.getElementById('supplier_status').value = procurement.supplier_status;
+      note.textContent = message || (procurement.amount === bank.amount
+        ? 'The three systems currently agree. A green HTTP 200 is not proof.'
+        : 'The systems returned success and still disagree.');
+      note.className = 'status ' + (procurement.amount === bank.amount ? 'ok' : 'bad');
+    }
+    document.getElementById('form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      await post('/api/state', {
+        supplier: document.getElementById('supplier').value,
+        amount: document.getElementById('amount').value,
+        destination: document.getElementById('destination').value,
+        po: document.getElementById('po').value,
+        supplier_status: document.getElementById('supplier_status').value
+      });
+      await refresh('Saved. Procurement, ERP, and Bank now hold those values.');
+    });
+    document.getElementById('drift').onclick = async () => {
+      await post('/api/drift', { bank_amount: '2750' });
+      await refresh('Bank drift: Bank now says 2750. Procurement and ERP still say the saved amount.');
+    };
+    document.getElementById('restrict').onclick = async () => {
+      await post('/api/restrict', {});
+      await refresh('Supplier is Restricted.');
+    };
+    document.getElementById('reset').onclick = async () => {
+      await post('/api/reset', {});
+      await refresh('Reset to HOTEL-ALNOOR, 2500.');
+    };
+    refresh();
+  </script>
+</body>
+</html>
